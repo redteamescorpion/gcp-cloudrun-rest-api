@@ -1,0 +1,40 @@
+steps:
+  # Install dependencies and execute the automated test suite before building.
+  - name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        pip install --no-cache-dir -r requirements.txt
+        pytest -q
+
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPOSITORY/$_SERVICE:$SHORT_SHA", "."]
+
+  - name: gcr.io/cloud-builders/docker
+    args: ["push", "$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPOSITORY/$_SERVICE:$SHORT_SHA"]
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - $_SERVICE
+      - --image=$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPOSITORY/$_SERVICE:$SHORT_SHA
+      - --region=$_REGION
+      - --platform=managed
+      - --allow-unauthenticated
+      - --port=8080
+      - --set-env-vars=APP_VERSION=$SHORT_SHA,ENVIRONMENT=production
+      - --quiet
+
+images:
+  - "$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPOSITORY/$_SERVICE:$SHORT_SHA"
+
+substitutions:
+  _REGION: us-central1
+  _REPOSITORY: challenge-images
+  _SERVICE: user-management-api
+
+options:
+  logging: CLOUD_LOGGING_ONLY
