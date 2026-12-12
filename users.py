@@ -1,11 +1,13 @@
 import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.database import get_db
-from app.models import User
-from app.schemas import UserCreate, UserRead, UserUpdate
+
+from database import get_db
+from models import User
+from schemas import UserCreate, UserRead, UserUpdate
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/users", tags=["Users"])
@@ -18,7 +20,12 @@ def _get_user_or_404(db: Session, user_id: int) -> User:
     return user
 
 
-def _check_unique_conflict(db: Session, username: str | None, email: str | None, exclude_id: int | None = None) -> None:
+def _check_unique_conflict(
+    db: Session,
+    username: str | None,
+    email: str | None,
+    exclude_id: int | None = None,
+) -> None:
     conditions = []
     if username:
         conditions.append(User.username == username)
@@ -29,10 +36,18 @@ def _check_unique_conflict(db: Session, username: str | None, email: str | None,
         if exclude_id is not None:
             query = query.where(User.id != exclude_id)
         if db.scalar(query):
-            raise HTTPException(status_code=409, detail="Username or email already exists")
+            raise HTTPException(
+                status_code=409,
+                detail="Username or email already exists",
+            )
 
 
-@router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED, summary="Create a user")
+@router.post(
+    "",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a user",
+)
 def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     _check_unique_conflict(db, payload.username, str(payload.email))
     user = User(**payload.model_dump())
@@ -43,7 +58,10 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     except IntegrityError as exc:
         db.rollback()
         logger.warning("Unique constraint conflict while creating user")
-        raise HTTPException(status_code=409, detail="Username or email already exists") from exc
+        raise HTTPException(
+            status_code=409,
+            detail="Username or email already exists",
+        ) from exc
     logger.info("Created user id=%s", user.id)
     return user
 
@@ -66,11 +84,20 @@ def get_user(user_id: int, db: Session = Depends(get_db)):
     return _get_user_or_404(db, user_id)
 
 
-@router.patch("/{user_id}", response_model=UserRead, summary="Partially update a user")
+@router.patch(
+    "/{user_id}",
+    response_model=UserRead,
+    summary="Partially update a user",
+)
 def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)):
     user = _get_user_or_404(db, user_id)
     changes = payload.model_dump(exclude_unset=True)
-    _check_unique_conflict(db, changes.get("username"), str(changes["email"]) if changes.get("email") else None, user_id)
+    _check_unique_conflict(
+        db,
+        changes.get("username"),
+        str(changes["email"]) if changes.get("email") else None,
+        user_id,
+    )
     for field, value in changes.items():
         setattr(user, field, value)
     try:
@@ -78,12 +105,20 @@ def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)
         db.refresh(user)
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Username or email already exists") from exc
+        raise HTTPException(
+            status_code=409,
+            detail="Username or email already exists",
+        ) from exc
     logger.info("Updated user id=%s", user.id)
     return user
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response, summary="Delete a user")
+@router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Delete a user",
+)
 def delete_user(user_id: int, db: Session = Depends(get_db)):
     user = _get_user_or_404(db, user_id)
     db.delete(user)
